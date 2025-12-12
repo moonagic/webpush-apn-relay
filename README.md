@@ -9,10 +9,23 @@ the iOS client Toot!, but may be of use in other cases too.
 
 Run `go build`, run `./toot-relay`. It will listen on port 42069. Subscribe to web
 pushes using the endpoint
-`http://<your-domain-name>:42069/relay-to/<environment>/<device-token>[/extra]`,
+	`http://<your-domain-name>:42069/relay-to/<environment>/<device-token>[/extra]`,
 where `<environment>` is either `development` or `production`, `<device-token>`
 is the hex encoded device token for the device to push to, and `extra` is any
 extra information you want relayed back to your client.
+
+### Debugging ###
+
+A debug endpoint is available at `/push` to easily test notifications:
+
+```bash
+curl "http://localhost:42069/push?token=<DEVICE_TOKEN>&env=dev&msg=Test+Message"
+```
+
+Query parameters:
+- `token`: The target device token.
+- `env`: Environment (`production` / `prod` or `development`). Default: `development`.
+- `msg`: The alert message text. Default: "Test Push Notification".
 
 You will need a push notification certificate, which should be put in the same
 directory, named `toot-relay.p12`. With a production certificate, both pushing
@@ -66,9 +79,13 @@ The service will read a few environment variables that let you make some adjustm
 * `P12_BASE64`: Alternative, you can include the base64-encoded data for the entire p12
   file in this variable. This is useful for hosting services that let you set
   environment variables for secret values.
-* `P12_PASSWORD`: The password for the p12 file or base64 encoded data. Defaults to no
+*   `P12_PASSWORD`: The password for the p12 file or base64 encoded data. Defaults to no
   password.
-* `PORT`: The port to listen on. Defaults to `42069`.
+*   `APNS_KEY_ID`: (p8) The Key ID of your APNs Auth Key.
+*   `APNS_TEAM_ID`: (p8) The Team ID of your Apple Developer Account.
+*   `APNS_AUTH_KEY_FILENAME`: (p8) Path to the .p8 file.
+*   `APNS_AUTH_KEY_BASE64`: (p8) Base64 encoded content of the .p8 file.
+*   `PORT`: The port to listen on. Defaults to `42069`.
 * `CRT_FILENAME`: The crt file to use for TLS connections. Defaults to `toot-relay.crt`.
 * `KEY_FILENAME`: The key file to use for TLS connections. Defaults to `toot-relay.key`.
 * `CA_FILENAME`: A file containing PEM encoded certificates that will override the system

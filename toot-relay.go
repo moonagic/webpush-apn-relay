@@ -184,6 +184,7 @@ func main() {
 	}
 
 	mux.HandleFunc("/relay-to/", handler)
+	mux.HandleFunc("/push", pushHandler)
 
 	messageChan = make(chan *Message, maxQueueSize)
 	for i := 1; i <= maxWorkers; i++ {
@@ -277,6 +278,38 @@ func handler(writer http.ResponseWriter, request *http.Request) {
 
 	// always reply w/ success, since we don't know how apple responded
 	writer.WriteHeader(201)
+}
+
+func pushHandler(writer http.ResponseWriter, request *http.Request) {
+	span, sctx := tracer.StartSpanFromContext(ctx, "web.push_debug", tracer.ResourceName(request.RequestURI))
+	defer span.Finish()
+
+	requestLog := log.WithContext(sctx)
+
+	token := request.URL.Query().Get("token")
+	if token == "" {
+		http.Error(writer, "Missing 'token' query parameter", http.StatusBadRequest)
+		return
+	}
+
+	env := request.URL.Query().Get("env")
+	isProduction := env == "production" || env == "prod"
+
+	msgText := request.URL.Query().Get("msg")
+	if msgText == "" {
+		msgText = "Test Push Notification"
+	}
+
+	notification := &apns2.Notification{}
+	notification.DeviceToken = token
+	notification.Topic = topic
+	notification.Payload = payload.NewPayload().Alert(msgText)
+
+	messageChan <- &Message{isProduction, notification, requestLog}
+
+	writer.Header().Set("Content-Type", "application/json")
+	writer.WriteHeader(http.StatusOK)
+	fmt.Fprintln(writer, `{"status":"queued"}`)
 }
 
 func env(name, defaultValue string) string {
