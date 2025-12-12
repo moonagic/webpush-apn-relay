@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/binary"
@@ -17,6 +18,7 @@ import (
 	"github.com/sideshow/apns2"
 	"github.com/sideshow/apns2/certificate"
 	"github.com/sideshow/apns2/payload"
+	"github.com/sideshow/apns2/token"
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/net/http2"
 
@@ -116,7 +118,42 @@ func main() {
 		}
 	}
 
-	if p12base64 != "" {
+	// APNs p8 token authentication
+	apnsKeyID := env("APNS_KEY_ID", "")
+	apnsTeamID := env("APNS_TEAM_ID", "")
+	apnsAuthKeyFile := env("APNS_AUTH_KEY_FILENAME", "")
+	apnsAuthKeyBase64 := env("APNS_AUTH_KEY_BASE64", "")
+
+	if apnsKeyID != "" && apnsTeamID != "" && (apnsAuthKeyFile != "" || apnsAuthKeyBase64 != "") {
+		var err error
+		var authKey *ecdsa.PrivateKey
+
+		if apnsAuthKeyBase64 != "" {
+			var keyBytes []byte
+			keyBytes, err = base64.StdEncoding.DecodeString(apnsAuthKeyBase64)
+			if err != nil {
+				log.Fatal(fmt.Sprintf("Base64 decoding error for APNs auth key: %s", err))
+			}
+			authKey, err = token.AuthKeyFromBytes(keyBytes)
+		} else {
+			authKey, err = token.AuthKeyFromFile(apnsAuthKeyFile)
+		}
+
+		if err != nil {
+			log.Fatal(fmt.Sprintf("Token error: %s", err))
+		}
+
+		authToken := &token.Token{
+			AuthKey: authKey,
+			KeyID:   apnsKeyID,
+			TeamID:  apnsTeamID,
+		}
+
+		developmentClient = apns2.NewTokenClient(authToken).Development()
+		productionClient = apns2.NewTokenClient(authToken).Production()
+
+		log.Info("Initialized APNs client with p8 token authentication")
+	} else if p12base64 != "" {
 		bytes, err := base64.StdEncoding.DecodeString(p12base64)
 		if err != nil {
 			log.Fatal(fmt.Sprintf("Base64 decoding error: %s", err))
@@ -129,6 +166,7 @@ func main() {
 
 		developmentClient = apns2.NewClient(cert).Development()
 		productionClient = apns2.NewClient(cert).Production()
+		log.Info("Initialized APNs client with p12 certificate (base64)")
 	} else {
 		cert, err := certificate.FromP12File(p12file, p12password)
 		if err != nil {
@@ -137,6 +175,7 @@ func main() {
 
 		developmentClient = apns2.NewClient(cert).Development()
 		productionClient = apns2.NewClient(cert).Production()
+		log.Info("Initialized APNs client with p12 certificate (file)")
 	}
 
 	if rootCAs != nil {
